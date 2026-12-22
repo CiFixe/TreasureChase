@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 
 --// Module Requirements
+local CombatBridge = require(ReplicatedStorage.Modules.UI.CombatBridge)
 
 --// Primary Variables
 local Player = game.Players.LocalPlayer
@@ -38,7 +39,7 @@ local Actions = { -- Configuer les différents inputs du jeu
 	},
 	Block = {
 		Action = "Block",
-		CreateTouchButton = true,
+		CreateTouchButton = false, -- le bouton tactile est fourni par l'UI Fusion (déplaçable), voir CombatBridge
 		PCInput = Enum.KeyCode.F,
 		MobileInput = Enum.UserInputType.Touch,
 		ConsoleInput = Enum.KeyCode.ButtonA,
@@ -248,6 +249,16 @@ local function BindWeapon(Weapon : Instance)
 		end
 	end)
 end
+
+-- Bouton de blocage tactile de l'UI : même chemin que l'input clavier/manette (OnInput -> CombatEvent)
+CombatBridge.BlockInput.Event:Connect(function(Pressed : boolean)
+	if Pressed then
+		if not _G.EquipedWeapon then return end -- le blocage n'existe que si une arme est équipée
+		OnInput("Block", Enum.UserInputState.Begin, nil, nil)
+	elseif BlockingWeapon then
+		OnInput("Block", Enum.UserInputState.End, nil, nil)
+	end
+end)
 
 for _, Weapon : Tool in CollectionService:GetTagged("Weapon") do
 	BindWeapon(Weapon)
