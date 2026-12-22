@@ -3,7 +3,6 @@
 -- CombatFramework.local (même chemin que la touche F), donc le serveur voit exactement la même requête.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 
 local Fusion = require(ReplicatedStorage.Modules.Fusion)
 local Theme = require(ReplicatedStorage.Modules.UI.Theme)
@@ -18,7 +17,40 @@ local function isPointerStart(input: InputObject): boolean
 end
 
 -- Bouton rectangulaire (inventaire / emotes)
-local function PanelButton(scope, ctx, id: string, text: string, panelName: string)
+-- Pastille de touche (PC) : « B » = emotes, « I » = inventaire
+local function KeyBadge(scope, ctx, key: string)
+	return scope:New "Frame" {
+		Name = "KeyBadge",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0, 0),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = Theme.Colors.AccentWarm,
+		ZIndex = 10,
+		Visible = scope:Computed(function(use)
+			return not use(ctx.IsTouch) -- sur tactile il n'y a pas de clavier
+		end),
+		[Children] = {
+			scope:New "UICorner" { CornerRadius = UDim.new(0, 6) },
+			scope:New "UIStroke" {
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+				Color = Theme.Colors.PanelDark,
+				Thickness = 2,
+			},
+			scope:New "TextLabel" {
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				Text = key,
+				Font = Theme.Font,
+				TextSize = 16,
+				TextColor3 = Theme.Colors.PanelDark,
+				ZIndex = 11,
+			},
+		},
+	}
+end
+
+-- touchOnly : sur PC le bouton n'est qu'un indicateur (la fenêtre s'ouvre uniquement avec la touche)
+local function PanelButton(scope, ctx, id: string, text: string, panelName: string, key: string, touchOnly: boolean?)
 	local size = scope:Computed(function(use)
 		local side = use(ctx.ButtonSize)
 		return Vector2.new(side * 1.3, side)
@@ -38,8 +70,12 @@ local function PanelButton(scope, ctx, id: string, text: string, panelName: stri
 				return if use(ctx.Panel) == panelName then Theme.Colors.Accent:Lerp(Theme.Colors.PanelDark, 0.55) else Theme.Colors.Panel
 			end),
 			OnClick = function()
+				if touchOnly and not peek(ctx.IsTouch) then
+					return
+				end
 				ctx:Toggle(panelName)
 			end,
+			Content = KeyBadge(scope, ctx, key),
 		}),
 	})
 end
@@ -121,8 +157,8 @@ end
 
 return function(scope, ctx)
 	return {
-		PanelButton(scope, ctx, "Inventory", "Armes", "Inventory"),
-		PanelButton(scope, ctx, "Emotes", "Emotes", "Emotes"),
+		PanelButton(scope, ctx, "Inventory", "Armes", "Inventory", "I", false),
+		PanelButton(scope, ctx, "Emotes", "Emotes", "Emotes", "B", true),
 		BlockButton(scope, ctx),
 	}
 end
