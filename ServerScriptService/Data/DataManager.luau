@@ -6,6 +6,7 @@ local HttpService = game:GetService("HttpService")
 local ItemInfo = require(ReplicatedStorage.Lists.WeaponInfo)
 local ChestInfo = require(ReplicatedStorage.Lists.ChestInfo)
 local DataTemplate = require(ServerScriptService.Data.DataTemplate)
+local UIControls = require(ReplicatedStorage.Lists.UIControls)
 ---Tables
 local DataManager = {}
 DataManager.Profiles = {}
@@ -150,6 +151,46 @@ function DataManager.GetWeaponInventory(Player : Player)
 		return Left.Name < Right.Name
 	end)
 	return Weapons
+end
+
+--Réglages de l'interface (positions des contrôles personnalisables)
+local function normalizeUIPositions(Positions)
+	local Result = {}
+	if type(Positions) ~= "table" then
+		return Result
+	end
+	for ControlId in pairs(UIControls.Controls) do
+		local Position = Positions[ControlId]
+		if type(Position) == "table" and isFiniteNumber(Position.X) and isFiniteNumber(Position.Y)
+			and Position.X >= 0 and Position.X <= 1 and Position.Y >= 0 and Position.Y <= 1 then
+			Result[ControlId] = {X = Position.X, Y = Position.Y}
+		end
+	end
+	return Result
+end
+
+function DataManager.GetUIPositions(Player : Player)
+	local Data = getProfileData(Player)
+	if not Data then
+		return nil, "Profile data is unavailable"
+	end
+	local Settings = Data.UISettings
+	return normalizeUIPositions(type(Settings) == "table" and Settings.Positions or nil)
+end
+
+function DataManager.SetUIPositions(Player : Player, Positions)
+	local Data = getProfileData(Player)
+	if not Data then
+		return false, "Profile data is unavailable"
+	end
+	if type(Positions) ~= "table" then
+		return false, "Positions must be a table"
+	end
+	if type(Data.UISettings) ~= "table" then
+		Data.UISettings = {}
+	end
+	Data.UISettings.Positions = normalizeUIPositions(Positions) -- les ids inconnus et valeurs invalides sont ignorés
+	return true
 end
 
 function DataManager.AddChest(Player : Player, ChestTypeName : string)
