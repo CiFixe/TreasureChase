@@ -15,6 +15,7 @@ local Icon = require(Modules:WaitForChild("Icon")) -- TopbarPlus v3.5.0 (déjà 
 local UIControls = require(ReplicatedStorage:WaitForChild("Lists"):WaitForChild("UIControls"))
 
 local UI = Modules:WaitForChild("UI")
+local Context = require(UI:WaitForChild("Context"))
 local ControlLayout = require(UI:WaitForChild("ControlLayout"))
 local ToolsState = require(UI:WaitForChild("Stores"):WaitForChild("ToolsState"))
 local EquipController = require(UI:WaitForChild("Controllers"):WaitForChild("EquipController"))
@@ -103,53 +104,19 @@ layout = ControlLayout.new(scope, {
 
 local tools = ToolsState(scope, player)
 
-local ctx = {
+local ctx = Context.new(scope, {
 	Player = player,
 	ScreenSize = screenSize,
 	IsTouch = scope:Value(UserInputService.TouchEnabled),
-	Panel = scope:Value(nil), -- "Inventory" | "Emotes" | "Settings" | nil : une seule fenêtre à la fois
 	Layout = layout,
 	Tools = tools,
 	Equip = EquipController.new(player, tools, equipRemote),
 	Emotes = EmoteController.new(scope, player),
-}
+})
 
--- Facteur d'échelle selon la plus petite dimension de l'écran (téléphone -> PC)
-ctx.Unit = scope:Computed(function(use)
-	local size: Vector2 = use(screenSize)
-	return math.clamp(math.min(size.X, size.Y) / 720, 0.62, 1.15)
-end)
-ctx.SlotSize = scope:Computed(function(use)
-	return math.max(44, math.round(62 * use(ctx.Unit)))
-end)
-ctx.ButtonSize = scope:Computed(function(use)
-	return math.max(48, math.round(56 * use(ctx.Unit)))
-end)
-
-function ctx:Open(name: string)
-	if peek(self.Layout.Customizing) then
-		return
-	end
-	self.Panel:set(name)
-end
-
-function ctx:Close()
-	self.Panel:set(nil)
-end
-
-function ctx:Toggle(name: string)
-	if peek(self.Panel) == name then
-		self:Close()
-	else
-		self:Open(name)
-	end
-end
-
--- Entrer en personnalisation ferme les fenêtres ; en sortir envoie les positions au serveur
+-- Quitter la personnalisation envoie les positions au serveur
 scope:Observer(layout.Customizing):onChange(function()
-	if peek(layout.Customizing) then
-		ctx:Close()
-	else
+	if not peek(layout.Customizing) then
 		flushSave()
 	end
 end)
@@ -167,18 +134,6 @@ scope:Hydrate(root) {
 		settings.Panel,
 	},
 }
-
---// Raccourcis clavier (PC) : I = inventaire, B = emotes (les touches 1-9 sont gérées par la hotbar)
-table.insert(scope, UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-	if processed then
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.I then
-		ctx:Toggle("Inventory")
-	elseif input.KeyCode == Enum.KeyCode.B then
-		ctx:Toggle("Emotes")
-	end
-end))
 
 --// Icône TopbarPlus : sert uniquement à ouvrir les réglages de l'interface et des contrôles
 local settingsIcon = Icon.new()

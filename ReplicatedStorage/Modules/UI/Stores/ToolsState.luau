@@ -14,7 +14,8 @@ local function isWeapon(tool: Tool): boolean
 	return WeaponInfo[tool.Name] ~= nil
 end
 
-return function(scope, player: Player)
+-- player = nil : état sans synchronisation (utilisé par les stories UI Labs, qui le remplissent à la main)
+return function(scope, player: Player?)
 	local state = {}
 
 	state.Tools = scope:Value({}) -- tableau de Tool (Backpack puis Character)
@@ -113,70 +114,73 @@ return function(scope, player: Player)
 		return weapons[1]
 	end)
 
-	--// Synchronisation avec Backpack / Character ----------------------------------------------
+	if player then
+		--// Synchronisation avec Backpack / Character ----------------------------------------------
 
-	local pending = false
-	local function refresh()
-		if pending then
-			return
+		local pending = false
+		local function refresh()
+			if pending then
+				return
+			end
+			pending = true
+			task.defer(function() -- regroupe plusieurs changements dans la même frame
+				pending = false
+				local list = {}
+				local equipped = nil
+				local backpack = player:FindFirstChildOfClass("Backpack")
+				if backpack then
+					for _, child in ipairs(backpack:GetChildren()) do
+						if child:IsA("Tool") then
+							table.insert(list, child)
+						end
+					end
+				end
+				local character = player.Character
+				if character then
+					for _, child in ipairs(character:GetChildren()) do
+						if child:IsA("Tool") then
+							table.insert(list, child)
+							equipped = equipped or child
+						end
+					end
+				end
+				state.Tools:set(list)
+				state.EquippedTool:set(equipped)
+			end)
 		end
-		pending = true
-		task.defer(function() -- regroupe plusieurs changements dans la même frame
-			pending = false
-			local list = {}
-			local equipped = nil
-			local backpack = player:FindFirstChildOfClass("Backpack")
-			if backpack then
-				for _, child in ipairs(backpack:GetChildren()) do
-					if child:IsA("Tool") then
-						table.insert(list, child)
-					end
+
+		-- Connexions propres à un Backpack / Character : remplacées à chaque respawn (pas d'accumulation)
+		local containerConnections: {RBXScriptConnection} = {}
+		local function watchContainers()
+			for _, connection in ipairs(containerConnections) do
+				connection:Disconnect()
+			end
+			table.clear(containerConnections)
+			for _, container in ipairs({player:FindFirstChildOfClass("Backpack"), player.Character}) do
+				if container then
+					table.insert(containerConnections, container.ChildAdded:Connect(refresh))
+					table.insert(containerConnections, container.ChildRemoved:Connect(refresh))
 				end
 			end
-			local character = player.Character
-			if character then
-				for _, child in ipairs(character:GetChildren()) do
-					if child:IsA("Tool") then
-						table.insert(list, child)
-						equipped = equipped or child
-					end
-				end
+			refresh()
+		end
+
+		table.insert(scope, function() -- nettoyage à la destruction de l'UI
+			for _, connection in ipairs(containerConnections) do
+				connection:Disconnect()
 			end
-			state.Tools:set(list)
-			state.EquippedTool:set(equipped)
+			table.clear(containerConnections)
 		end)
-	end
-
-	-- Connexions propres à un Backpack / Character : remplacées à chaque respawn (pas d'accumulation)
-	local containerConnections: {RBXScriptConnection} = {}
-	local function watchContainers()
-		for _, connection in ipairs(containerConnections) do
-			connection:Disconnect()
-		end
-		table.clear(containerConnections)
-		for _, container in ipairs({player:FindFirstChildOfClass("Backpack"), player.Character}) do
-			if container then
-				table.insert(containerConnections, container.ChildAdded:Connect(refresh))
-				table.insert(containerConnections, container.ChildRemoved:Connect(refresh))
+		table.insert(scope, player.CharacterAdded:Connect(watchContainers))
+		table.insert(scope, player.CharacterRemoving:Connect(refresh))
+		table.insert(scope, player.ChildAdded:Connect(function(child)
+			if child:IsA("Backpack") then
+				watchContainers()
 			end
-		end
-		refresh()
-	end
+		end))
+		watchContainers()
 
-	table.insert(scope, function() -- nettoyage à la destruction de l'UI
-		for _, connection in ipairs(containerConnections) do
-			connection:Disconnect()
-		end
-		table.clear(containerConnections)
-	end)
-	table.insert(scope, player.CharacterAdded:Connect(watchContainers))
-	table.insert(scope, player.CharacterRemoving:Connect(refresh))
-	table.insert(scope, player.ChildAdded:Connect(function(child)
-		if child:IsA("Backpack") then
-			watchContainers()
-		end
-	end))
-	watchContainers()
+	end
 
 	return state
 end
